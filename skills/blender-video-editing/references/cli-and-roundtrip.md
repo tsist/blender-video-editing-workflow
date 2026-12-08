@@ -1,6 +1,6 @@
 # 公共 CLI、现场窗口接手、人工往返与长作业恢复
 
-所有正式读写、剪辑修改、现场接手和长作业恢复都经由 `./blenderctl.ps1` 完成。先跑 `discover` 与 `describe` 拿准确参数，再落盘请求 JSON。
+Windows 示例使用 `./blenderctl.ps1`；各发行的子命令不同，以实际 `video --help` 为准。先跑 `discover` 与 `describe` 拿准确参数，再落盘请求 JSON。
 
 ## 1. 发现入口与查看 Schema
 
@@ -124,3 +124,9 @@ New-Item -ItemType Directory -Path $jobs -Force | Out-Null
   & $ctl --jobs-dir $oldJobs --video-release 0.1.4 --compact video job result $oldJobId
   ```
 - **保留恢复依赖**：准备继续恢复某条作业链时，保留原报告引用的上游候选、资源文件和旧输出缓存；确定彻底放弃该链路后再清理大缓存。
+
+## Linux 原生 COLOR 保存与检查
+
+在支持本地文件守护的文件系统上，以绝对路径调用 `python3 tools/blenderctl/cli.py --blender /absolute/blender --jobs-dir /private/jobs request /absolute/request.json`。仅用可信的自包含源和空资源列表；create 使用 COLOR 条带，patch 仅修改已存在 COLOR 条带的颜色。先核宿主返回、源 SHA 和独立重开，再消费新候选；使用 video.inspect 复读条带。
+
+该流程未开放媒体、输出、resume、OCIO 覆盖、资源预算或当前 GUI 会话，不将 COLOR 检查外推为导出、混音、ripple、OTIO 或 `finish` 的 Linux 验证。

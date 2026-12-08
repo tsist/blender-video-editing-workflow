@@ -1,5 +1,7 @@
 """视频序列编辑器中的剪辑工作台。"""
 import json
+import os
+import sys
 from pathlib import Path
 import tempfile
 
@@ -91,6 +93,11 @@ class VWE_OT_export(bpy.types.Operator):
             blender = Path(bpy.app.binary_path)
             version = f"{bpy.app.version[0]}.{bpy.app.version[1]}"
             python = blender.with_name(version) / "python" / "bin" / "python.exe"
+            if sys.platform.startswith("linux"):
+                # Blender's own embedded interpreter; never pick a host Python from PATH.
+                python = Path(sys.executable).resolve()
+                if python.parent != (Path(sys.prefix) / "bin").resolve() or not os.access(python, os.X_OK):
+                    raise ValueError("找不到 Blender 自带的后台 Python")
             if not python.is_file():
                 raise ValueError("找不到 Blender 自带的后台 Python")
             work = Path(tempfile.mkdtemp(prefix="blender-vse-export-"))

@@ -45,7 +45,8 @@ def prepare(request, blender=DEFAULT_BLENDER, root=DEFAULT_JOBS, timeout=120, tr
     if not blender.is_file() and request["command"] not in (*OPERATIONS,"transaction.status", "transaction.rollback", "transaction.recover", "compositing.encode"):
         raise Failure("NOT_FOUND", f"Blender executable not found: {blender}")
     job = Path(root).resolve() / uuid.uuid4().hex
-    job.mkdir(parents=True, exist_ok=False)
+    linux_video_write = sys.platform == "linux" and request["command"] == "video.run"
+    job.mkdir(mode=0o700 if linux_video_write else 0o777, parents=True, exist_ok=False)
     atomic_json(job / "request.json", request)
     atomic_json(job / "launch.json", {"blender": str(blender), "timeout_seconds": timeout,
                                      "transactions_root": str(Path(transactions_root).resolve()),**({'limits':limits} if limits else {}),**({'resource_domain':resource_domain} if resource_domain else {})})
@@ -159,9 +160,13 @@ def _execute_worker(job, parent_checkpoint=None):
     sculpt_runtime_hashes={}
     artifacts = {"job_directory": str(job), "request": str(job / "request.json"),
                  "stdout_log": str(job / "stdout.log"), "stderr_log": str(job / "stderr.log")}
+    linux_video = sys.platform == "linux" and request["command"] in ("video.run", "video.inspect")
     limits=launch.get('limits');usage={};last_resource_check=0;memory_observations=[]
     def checkpoint():
         nonlocal last_resource_check
+        if linux_video:
+            from linux_file_guard import check_all_guards
+            check_all_guards()
         if parent_checkpoint:
             parent_checkpoint()
         if (job / "cancel.request").exists():
@@ -197,7 +202,17 @@ def _execute_worker(job, parent_checkpoint=None):
                 protect(d,input_guards,checkpoint)
                 input_hashes[d['file']]=d['expected_sha256']
         if request['command'].startswith('video.') or request["command"] in ("compositing.run", "compositing.inspect", "compositing.template-save", "compositing.template-run", "compositing.batch", "compositing.study", "lighting.run", "lighting.inspect", "lighting.template-save", "lighting.template-edit", "lighting.batch", "geometry.run", "geometry.inspect", "inspect", "project.verify", "project.prepare_copy", "tracking.prepare", "tracking.inspect", "tracking.solve", "asset.preview.prepare", "query", "diff", "dependency.audit", "dependency.plan-relink", "dependency.prepare", "project.link.prepare", "project.override.prepare", "project.override.resync", "validate", "identity.prepare", "asset.prepare", "asset.index", "scene.prepare", "scene.inspect", "model.prepare", "model.inspect", "node.prepare", "node.inspect", "material.preview", "material.run", "material.template-save", "material.batch", "material.study", "texture.bake", "rig.prepare", "rig.inspect", "rig.package", "animation.sample", "simulation.prepare", "simulation.inspect", "simulation.bake", "render.run", "media.prepare", "media.export", "exchange.analyze", "exchange.export", "exchange.import", "exchange.convert", "extension.run", "extension.prepare"):
-            from filesystem import FileGuard
+            if linux_video:
+                from functools import partial
+                from linux_file_guard import LinuxFileGuard, LinuxGuardMonitor
+                params = request['params']
+                if (params.get('resources') or limits or os.environ.get('OCIO')
+                        or any(k in params for k in ('output', 'media_probe', 'resume'))):
+                    raise Failure('UNSUPPORTED', 'Linux video supports trusted self-contained native edits and inspection, without external media, output, resume, OCIO overrides or budgets')
+                monitor = input_guards.enter_context(LinuxGuardMonitor())
+                FileGuard = partial(LinuxFileGuard, monitor=monitor)
+            else:
+                from filesystem import FileGuard
             for key, expected in (("file", "expected_sha256"), ("other", "other_sha256")):
                 filename = request["params"].get(key)
                 if not filename:
@@ -412,6 +427,15 @@ def _execute_worker(job, parent_checkpoint=None):
                 raise Failure(detail.get('code') if detail.get('code') in CODES else 'WORKER_FAILED',str(detail.get('message',detail)))
             raise Failure("VALIDATION_FAILED", str(result.get("error")))
         data = result["data"]
+        if sys.platform == 'linux' and request['command'] == 'video.run':
+            candidate = data.get('candidate', {})
+            expected_path = job / 'video-candidate.blend'
+            if (candidate.get('file') != str(expected_path) or data.get('status') != 'passed'
+                or data.get('verification', {}).get('status') != 'passed'):
+                raise Failure('VALIDATION_FAILED', 'Linux video candidate did not pass independent verification')
+            accepted_guard = input_guards.enter_context(FileGuard(expected_path))
+            if accepted_guard.sha256(checkpoint) != candidate.get('sha256'):
+                raise Failure('CONFLICT', 'Linux video candidate changed before host acceptance')
         if request['command']=='sculpt.replay':
             from sculpt_host import accept
             data=accept(job,request,data,input_guards,checkpoint,sculpt_runtime_hashes)
@@ -517,7 +541,13 @@ def _execute_worker(job, parent_checkpoint=None):
             atomic_json(job/'telemetry.json',{'memory_samples':memory_observations,'gpu':gpu_sample(),'hard_memory':'Windows Job committed bytes','hard_disk':False,'hard_vram':False,'disk':'sampling and cancellation; no per-job filesystem quota'})
             atomic_json(job/'resources.json',{'limits':limits,'usage':usage,'memory_semantics':'Windows Job Object committed memory for bootstrap and all descendants','disk_semantics':'sampled budget; may overshoot, partial files retained','gpu_semantics':'scheduler reservation only, not a VRAM allocator limit'})
             artifacts['resources']=str(job/'resources.json')
-        input_guards.close()
+        if linux_video:
+            try:
+                input_guards.close()
+            except Failure as exc:
+                error = error or {'code': exc.code, 'message': str(exc)}
+        else:
+            input_guards.close()
     code = CODES[error["code"]] if error else 0
     state.update(state=("cancelled" if code == 7 else "timed_out" if code == 6 else "failed" if code else "succeeded"),
                  exit_code=code, worker_exit_code=worker_exit, finished_at=time.time(), heartbeat_at=time.time(),

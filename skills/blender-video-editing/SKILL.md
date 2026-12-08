@@ -7,7 +7,7 @@ metadata:
 
 # Blender 视频剪辑
 
-保存的正式 VSE 时间线可走 `blenderctl video finish --params FILE`。按 `shot_id` 换入正式媒体时附逐帧 SHA-256，核对切点、Compositor Strip 修饰符、对白及自动闪避。旧版 `video run` 作业沿用原目录和原发行选择器。
+先从所选入口运行 `video --help`：只有明确列出 `finish` 的独立实现才可调用 `video finish`。本仓捆绑的 Python CLI 未提供该子命令。Linux 的自包含 COLOR 创建、颜色修改和检查见[剪辑执行合同](references/cli-and-roundtrip.md)。按 `shot_id` 换入正式媒体时附逐帧 SHA-256，核对切点、Compositor Strip 修饰符、对白及自动闪避。旧版 `video run` 作业沿用原目录和原发行选择器。
 
 本技能属于 [剪辑部门](https://github.com/tsist/blender-ai-workflow/blob/main/skills/blender-work-methodology/references/departments/editing.md)，负责把白膜分镜、正式渲染画面、AI 镜头候选、对白音乐与中文字幕编排成节奏顺畅的可播放成片。公共入口与批次目录规范见 [blender-cli](https://github.com/tsist/blenderctl/blob/main/skills/blender-cli/SKILL.md)，所有修改都在独立工作副本上执行，源文件与母本保持原样留作对照。
 
