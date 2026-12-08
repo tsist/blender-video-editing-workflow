@@ -12,7 +12,7 @@ def main():
             else Path(__file__).resolve().parents[3])
     folder = root / "templates" / "video"
     pins = {"template_library.py":"13d220e7264adc047b37c84e08f67404833b03feabf3e702515dd2c224d8bc9e",
-            "cli.py":"c3795affa3c91e74430c902f3a22d401d34ce901487196e5b60e276305b78127",
+            "cli.py":"d9d5311d9ba35dedd70ffbab9806e8ead7850ef5db2aae4005cbc4fd2344df80",
             "catalog.json":"9f41f0e04de4404d16c8c10d6bef8da3d59f514a82316d5d0c7252629681862f"}
     for name, expected in pins.items():
         path = folder / name

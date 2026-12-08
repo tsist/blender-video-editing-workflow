@@ -922,7 +922,7 @@
     },
     {
       "file": "skills/blender-video-editing/scripts/video_templates.py",
-      "sha256": "67377270c97d98fbc7fea9ccd4062ab680d6d11e17fd2fa3369288e0ef8ab36e",
+      "sha256": "838e4cc15aed1424d79184ae4bfa30a18cefeee2d9297d140c4b65488edc4663",
       "bytes": 1479
     },
     {
@@ -937,8 +937,8 @@
     },
     {
       "file": "templates/video/cli.py",
-      "sha256": "c3795affa3c91e74430c902f3a22d401d34ce901487196e5b60e276305b78127",
-      "bytes": 3764
+      "sha256": "d9d5311d9ba35dedd70ffbab9806e8ead7850ef5db2aae4005cbc4fd2344df80",
+      "bytes": 4109
     },
     {
       "file": "templates/video/examples/example-input.json",
@@ -992,8 +992,8 @@
     },
     {
       "file": "tests/test_skill_launchers_portable.py",
-      "bytes": 2200,
-      "sha256": "db1e64db59f2240742839b0260e0f1f7d6488495a86e6915a76b151c8ed9d8fe"
+      "bytes": 3378,
+      "sha256": "be64df9c9f3ffd47ca9f6af7432317a59b65b5be3719483b3ac5fb7b86ac4d71"
     },
     {
       "file": "tests/video_smoke.py",

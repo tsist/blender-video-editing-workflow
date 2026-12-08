@@ -33,6 +33,25 @@ class SkillLaunchers(unittest.TestCase):
             self.assertNotEqual(p.returncode,0)
             self.assertIn("Missing or mismatched",p.stderr)
 
+    def test_template_json_pipe_encodings(self):
+        # Exercise both success and error via the pinned skill entry point.
+        # Capture bytes, independent of the test runner's own console locale.
+        for argv, status in ((["list"], 0),
+                             (["describe", "--template-file", str(ROOT/"不存在.json"),
+                               "--expected-template-sha", "0"*64], 1)):
+            values = []
+            for encoding in ("utf-8", "cp1252"):
+                with self.subTest(argv=argv, encoding=encoding):
+                    result = subprocess.run(
+                        [sys.executable, "-B", str(SCRIPTS/"video_templates.py"), *argv],
+                        cwd=ROOT, env=dict(os.environ, BLENDERCTL_ROOT=str(ROOT),
+                                           PYTHONIOENCODING=encoding), capture_output=True)
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    output = result.stdout.decode(encoding)
+                    self.assertEqual(output.isascii(), encoding == "cp1252")
+                    values.append(json.loads(output))
+            self.assertEqual(values[0], values[1])
+
     def test_srt_descriptor_only(self):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d)
