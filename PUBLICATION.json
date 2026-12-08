@@ -907,23 +907,23 @@
     },
     {
       "file": "skills/blender-video-editing/scripts/prepare_media.py",
-      "sha256": "5872e637d49c3eff906671047693347d2a00c57325e75f69a4e416049d1e4624",
-      "bytes": 304
+      "sha256": "844c557bce224a97866cce6868fe8e883e6854ede86652e64f0d4902e92de712",
+      "bytes": 19622
     },
     {
       "file": "skills/blender-video-editing/scripts/prepare_proxy.py",
-      "sha256": "2783fbe8ead00e8f6f23d6e3d6e4a9d5bf940e3f3563bcb46ee8c28421d85b84",
-      "bytes": 304
+      "sha256": "59b4285370bb9a70903a2b6b6cb77b9706464e3512cbd6fb656638fc73ff4df9",
+      "bytes": 8207
     },
     {
       "file": "skills/blender-video-editing/scripts/srt_to_clips.py",
-      "sha256": "8eeee3f12b4e6e8045c70dffe270fa2e04e4102d99e0fb29f6e7ae4bc0a5917e",
-      "bytes": 303
+      "sha256": "d67793054af0ea5c25b8b04311eb9e64d2cce2aa6d5739e394f85613b04475c1",
+      "bytes": 1791
     },
     {
       "file": "skills/blender-video-editing/scripts/video_templates.py",
-      "sha256": "773a8bc81caeeb5efc53e444bad65929bf7bf33e6e195f47ef2e7a01df43a956",
-      "bytes": 1089
+      "sha256": "67377270c97d98fbc7fea9ccd4062ab680d6d11e17fd2fa3369288e0ef8ab36e",
+      "bytes": 1479
     },
     {
       "file": "templates/video/README.md",
@@ -989,6 +989,11 @@
       "file": "tests/test_job_bridge.py",
       "sha256": "41bdd6e7df2174aca56d7075ffc494a348b49a17d2faea908cd429e36f82407c",
       "bytes": 8838
+    },
+    {
+      "file": "tests/test_skill_launchers_portable.py",
+      "bytes": 2200,
+      "sha256": "db1e64db59f2240742839b0260e0f1f7d6488495a86e6915a76b151c8ed9d8fe"
     },
     {
       "file": "tests/video_smoke.py",
