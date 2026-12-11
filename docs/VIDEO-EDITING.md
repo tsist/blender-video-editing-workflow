@@ -49,3 +49,23 @@ Inputs are saved disk snapshots. Work on new candidates, preserve manual/locked/
 Base video workflow supports bounded retiming/freeze/replacement, candidates, original-speed dialogue/music/SFX, volume/fades, subtitle/title editing, basic transforms/color and explicit outputs. Complex effects belong to the compositing workflow. HLG, arbitrary imported VSE continuation, audio time-stretch, nonzero pan and HDR display viewing are not supported. Technical PQ/10-bit paths have limited prior evidence; 4K HDR and long combined loads are not qualified. This template library deliberately rejects HDR. Complex performance and real long-form production remain future validation goals.
 
 The compiler refuses output/custom-library locations inside the protected source root. Place project outputs in a sibling or other explicitly selected external directory. For MP4 or media preparation, identify FFmpeg and FFprobe by their executable paths and SHA-256. Some legacy native report fields still show `addon_version: 0.1-dev`. The shipped `blender_manifest.toml` records the addon version.
+
+### Linux: trusted, self-contained native timeline
+
+On Linux, invoke the existing public CLI with `python3 tools/blenderctl/cli.py`
+and explicit `--blender` and `--jobs-dir` before `request`. Use a trusted
+self-contained Blender 5.3 source on a supported local filesystem. The tested
+subset is `video.run` with a native COLOR cut, COLOR-only color updates, and
+`video.inspect`. Source and runtime files stay guarded; each new candidate
+is staged privately, independently reopened, and published without replacing
+an existing file. If the local filesystem or read leases are unsuitable the
+operation fails; this is not a sandbox for untrusted projects.
+
+External media, output/render, OCIO overrides, resume, and resource budgets
+are not supported by this path. Ripple, OTIO, interactive GUI, media decoding
+and playback are not qualified by this native-file test. The Linux guard was
+ported from tsist/blenderctl commit `e2d230337a60c5b0d6a2fd3f0ccb41591201c468`;
+other command families and the Windows path are unchanged.
+
+Run the regression from the checkout:
+`python3 tests/linux_video_color.py --blender /absolute/path/to/blender --output /new/private/proof`.

@@ -1,5 +1,11 @@
 # Changelog
 
+## Linux native COLOR cut (source package 0.2.1)
+
+- Add guarded Linux COLOR cut creation, color patching, and cold inspection for trusted self-contained projects. The Windows transaction backend is unchanged.
+- Add a Blender-native CLI smoke test and distinguish the bundled CLI from the separately distributed finish command.
+
+
 ## 0.2.0
 
 Adds Blender 5.3 managed batch splitting, insertion and removal with explicit track scope. Cuts can use a timeline frame, a shot-relative edge, a named marker or a prior operation's actual result. Group and batch rollback protect locked strips, animation data and untouched tracks. Includes source, saved and cold-reopened media checks with pinned FFprobe for supported movie inputs.
