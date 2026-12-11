@@ -2,6 +2,7 @@
 """Public CLI create / patch / fresh readback of a trusted native COLOR cut."""
 import argparse
 import copy
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
@@ -56,7 +57,11 @@ def main(blender, proof):
     manifest = {'version':'1.0','workflow_id':'native01','scene':'Cut','action':'create',
                 'timeline':{'fps':[24,1], 'width':320, 'height':180, 'frame_start':1, 'frame_end_exclusive':9},
                 'clips':[a,b]}
-    first = call('create','video.run',source,source_sha,{'manifest':manifest})['candidate']
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        creates = [pool.submit(call, label, 'video.run', source, source_sha, {'manifest': manifest})
+                   for label in ('create', 'create-peer')]
+        first, peer = [task.result()['candidate'] for task in creates]
+    assert first['file'] != peer['file']
     patch = {k:manifest[k] for k in ('version','workflow_id','scene')}
     patch.update(action='patch', edits=[{'op':'update','id':'b','changes':{'color':[0.6,0.4,0.2,1]}}])
     second = call('patch','video.run',first['file'],first['sha256'],{'manifest':patch})['candidate']
@@ -70,7 +75,7 @@ def main(blender, proof):
     call('locked','video.run',first['file'],first['sha256'],{'manifest':locked},'CONFLICT')
     call('wrong-sha','video.run',source,'0'*64,{'manifest':manifest},'CONFLICT')
     assert digest(source) == source_sha and digest(first['file']) == first['sha256']
-    print('PASS: native create, patch, cold readback, locked strip, SHA guard and preserved originals')
+    print('PASS: concurrent native creates, patch, cold readback, locked strip, SHA guard and preserved originals')
 
 
 if __name__ == '__main__':

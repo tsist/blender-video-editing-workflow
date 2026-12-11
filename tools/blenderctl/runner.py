@@ -162,11 +162,13 @@ def _execute_worker(job, parent_checkpoint=None):
                  "stdout_log": str(job / "stdout.log"), "stderr_log": str(job / "stderr.log")}
     linux_video = sys.platform == "linux" and request["command"] in ("video.run", "video.inspect")
     limits=launch.get('limits');usage={};last_resource_check=0;memory_observations=[]
-    def checkpoint():
-        nonlocal last_resource_check
-        if linux_video:
+    last_guard_check = 0.0
+    def checkpoint(*, bulk_hash=False):
+        nonlocal last_resource_check, last_guard_check
+        if linux_video and (not bulk_hash or time.monotonic() - last_guard_check >= 0.25):
             from linux_file_guard import check_all_guards
             check_all_guards()
+            last_guard_check = time.monotonic()
         if parent_checkpoint:
             parent_checkpoint()
         if (job / "cancel.request").exists():
@@ -185,6 +187,7 @@ def _execute_worker(job, parent_checkpoint=None):
         if time.time() - state["heartbeat_at"] >= 1:
             state["heartbeat_at"] = time.time()
             atomic_json(job / "status.json", state)
+    hash_checkpoint = checkpoint
     try:
         checkpoint()
         atomic_json(job / "status.json", state)
@@ -211,6 +214,9 @@ def _execute_worker(job, parent_checkpoint=None):
                     raise Failure('UNSUPPORTED', 'Linux video supports trusted self-contained native edits and inspection, without external media, output, resume, OCIO overrides or budgets')
                 monitor = input_guards.enter_context(LinuxGuardMonitor())
                 FileGuard = partial(LinuxFileGuard, monitor=monitor)
+                # Each lease validates its own reads. Sweep all leases periodically
+                # during bulk hashing and at the end of each hashing phase.
+                hash_checkpoint = partial(checkpoint, bulk_hash=True)
             else:
                 from filesystem import FileGuard
             for key, expected in (("file", "expected_sha256"), ("other", "other_sha256")):
@@ -329,9 +335,11 @@ def _execute_worker(job, parent_checkpoint=None):
                 if filename:
                     if filename not in input_hashes:
                         guard = input_guards.enter_context(FileGuard(filename))
-                        input_hashes[filename] = guard.sha256(checkpoint)
+                        input_hashes[filename] = guard.sha256(hash_checkpoint)
                     if document["expected_sha256"] != input_hashes[filename]:
                         raise Failure("CONFLICT", "Index/Catalog input hash changed")
+            if linux_video:
+                checkpoint()
             if request['command']=='asset.preview.prepare' and 'reuse_receipt' in request['params']:
                 from preview_contract import receipt_inputs
                 receipt=read_json(request['params']['reuse_receipt']['file'])
@@ -446,8 +454,10 @@ def _execute_worker(job, parent_checkpoint=None):
             data["source_unchanged"] = True
         if input_hashes:
             for filename, original in input_hashes.items():
-                if digest(filename, checkpoint) != original:
+                if digest(filename, hash_checkpoint) != original:
                     raise Failure("CONFLICT", "One of the query/diff inputs changed")
+            if linux_video:
+                checkpoint()
             data["input_hashes"] = input_hashes
         artifacts["worker_result"] = str(result_file)
     except KeyboardInterrupt:
