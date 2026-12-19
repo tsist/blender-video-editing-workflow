@@ -44,15 +44,55 @@ def runtime_identity(bpy):
             'binary_sha256': digest(bpy.app.binary_path)}
 
 
-def require_linux_self_contained(bpy):
+def require_linux_resources(bpy, rows, *, exact=False):
+    """Admit VSE PNG image sequences, not general Blender external resources."""
+    from video_editing_workflow_addon import core
+    from video_editing_workflow_addon.contract import WorkflowError
+    from video_workflow_contract import require_linux_png_descriptors
+    require_linux_png_descriptors(rows)
+    declared = {str(Path(row['file']).resolve()) for row in rows}
+    # A saved image strip can report its member path or directory in the
+    # Blender path walk. Only admit its verified member files/directories.
+    members, directories = set(), set()
+    for scene in bpy.data.scenes:
+        editor = scene.sequence_editor
+        for strip in editor.strips_all if editor else ():
+            if strip.type != 'IMAGE':
+                continue
+            if strip.use_proxy or strip.parent_meta() is not None or not strip.elements:
+                raise Failure('UNSUPPORTED', 'Linux PNG IMAGE requires a native sequence without proxies')
+            directory = Path(bpy.path.abspath(strip.directory, library=scene.library)).resolve()
+            directories.add(str(directory))
+            for element in strip.elements:
+                name = Path(element.filename)
+                if not element.filename or name.name != element.filename or name.suffix.lower() != '.png':
+                    raise Failure('UNSUPPORTED', 'Linux IMAGE members must be plain PNG filenames')
+                members.add(str((directory / name).resolve()))
+    # Supplement the native walk with domain closure (including dependencies
+    # outside VSE). Reject unrelated external files even if declared.
+    try:
+        actual = set(core.resource_paths())
+    except WorkflowError as exc:
+        raise Failure(exc.code, str(exc)) from exc
+    if actual != members or not members <= declared or (exact and members != declared):
+        raise Failure('CONFLICT', 'Linux VSE resources must match the declared PNG IMAGE members')
+    for member in members:
+        with Path(member).open('rb') as source:
+            if source.read(8) != b'\x89PNG\r\n\x1a\n':
+                raise Failure('VALIDATION_FAILED', 'Linux VSE resource is not a PNG: ' + member)
+    require_linux_self_contained(bpy, members | directories)
+
+
+def require_linux_self_contained(bpy, allowed=()):
     # This supplements the VSE closure with Blender's native path walk.
     # It is post-open admission for trusted inputs, not an OS sandbox.
     # Factory startup persists this Blender-supplied brush asset reference,
     # including in otherwise empty files. Do not exempt arbitrary runtime paths.
     factory_brush = Path(bpy.utils.system_resource('DATAFILES')) / 'assets/brushes/essentials_brushes-gp_draw.blend'
     paths = bpy.utils.blend_paths(absolute=True, packed=False, local=False)
-    if bpy.data.libraries or any(Path(value) != factory_brush for value in paths):
-        raise Failure('UNSUPPORTED', 'Linux video.run requires a trusted self-contained project')
+    if bpy.data.libraries or any(Path(value) != factory_brush and str(Path(value).resolve()) not in allowed
+                                 for value in paths):
+        raise Failure('UNSUPPORTED', 'Linux video.run requires a trusted project with only declared PNG media')
 
 def verify(path):
     import bpy
@@ -69,7 +109,7 @@ def verify(path):
             raise ValueError('Candidate bytes changed')
         bpy.ops.wm.open_mainfile(filepath=config['candidate']['file'], load_ui=False, use_scripts=False)
         if sys.platform == 'linux':
-            require_linux_self_contained(bpy)
+            require_linux_resources(bpy, config['linux_media_resources'], exact=True)
         scene = bpy.data.scenes[config['scene']]
         bpy.context.window.scene = scene
         actual = json.loads(json.dumps(core.inspect(config['scene'], config['workflow_id']), allow_nan=False))

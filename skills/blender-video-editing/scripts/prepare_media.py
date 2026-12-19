@@ -31,7 +31,10 @@ import wave
 sys.dont_write_bytecode = True
 ROOT = Path(os.environ.get('BLENDERCTL_ROOT', str(Path(__file__).resolve().parents[3]))).resolve()
 sys.path.insert(0, str(ROOT / 'tools/blenderctl'))
-from filesystem import FileGuard
+if sys.platform == 'linux':
+    from linux_file_guard import LinuxFileGuard as FileGuard, check_all_guards
+else:
+    from filesystem import FileGuard
 
 
 def descriptor(row):
@@ -149,6 +152,9 @@ def main(argv=None):
     fps = Fraction(*spec['fps'])
     source = descriptor(spec['source'])
     tools = [descriptor(json.loads(p.read_text(encoding='utf-8-sig'))) for p in (args.ffmpeg, args.ffprobe)]
+    linux = sys.platform == 'linux'
+    if linux and (Path(source['file']).suffix.lower() not in ('.mp4', '.mov') or spec['audio'] != 'NONE'):
+        raise ValueError('Linux conform qualifies trusted local MP4/MOV to PNG with audio NONE')
     started = time.monotonic()
     report = {'status': 'running', 'version': '1.0', 'source': source, 'tools': {'ffmpeg': tools[0], 'ffprobe': tools[1]},
               'fps': rational(fps), 'policy': 'TIMESTAMP_SAMPLE_HOLD_CEIL_DURATION',
@@ -164,30 +170,52 @@ def main(argv=None):
                 guards[key] = stack.enter_context(FileGuard(row['file']))
             if guards[key].sha256() != row['expected_sha256']:
                 raise ValueError('SHA mismatch: ' + row['file'])
-        output.mkdir(parents=True, exist_ok=False)
+        output.mkdir(mode=0o700, parents=True, exist_ok=False)
         report_path = output / 'media-manifest.json'
 
         def checkpoint():
+            if linux:
+                check_all_guards()
             if (output / 'cancel.request').exists():
                 raise InterruptedError('Cancelled; owned partials retained')
 
         def command(argv, label, json_output=False):
             checkpoint()
             log = output / (label + '.log')
-            if json_output:
-                capture = output / (label + '.json')
-                with capture.open('wb') as out, log.open('wb') as err:
-                    result = subprocess.run(argv, stdout=out, stderr=err, timeout=args.timeout_seconds)
-                if result.returncode:
-                    raise RuntimeError('Command failed; see ' + str(log))
-                return json.loads(capture.read_text(encoding='utf-8'))
-            with log.open('wb') as stream:
-                result = subprocess.run(argv, stdout=stream, stderr=subprocess.STDOUT, timeout=args.timeout_seconds)
-            if result.returncode:
+            capture = output / (label + '.json') if json_output else log
+            with ExitStack() as child:
+                out = child.enter_context(capture.open('xb'))
+                err = child.enter_context(log.open('xb')) if json_output else subprocess.STDOUT
+                proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=err)
+                try:
+                    deadline = time.monotonic() + args.timeout_seconds
+                    while True:
+                        checkpoint()
+                        if time.monotonic() >= deadline:
+                            raise subprocess.TimeoutExpired(argv, args.timeout_seconds)
+                        try:
+                            status = proc.wait(timeout=.2)
+                            break
+                        except subprocess.TimeoutExpired:
+                            pass
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.wait(timeout=5)
+            checkpoint()
+            if status or (linux and json_output and log.stat().st_size):
                 raise RuntimeError('Command failed; see ' + str(log))
+            if json_output:
+                return json.loads(capture.read_text(encoding='utf-8'))
 
+        # Explicitly refuse playlists, external track references, URLs and
+        # non-MOV demuxers on the Linux conform route. FFmpeg sees only the
+        # selected local file and our own generated PNG files.
+        media_flags = (['-protocol_whitelist', 'file', '-format_whitelist', 'mov',
+                        '-enable_drefs', '0', '-use_absolute_path', '0'] if linux else [])
         try:
-            probe = command([tools[1]['file'], '-v', 'error', '-show_streams', '-show_frames', '-of', 'json', source['file']], 'input-probe', True)
+            probe = command([tools[1]['file'], '-v', 'error', *media_flags, '-show_streams',
+                             '-show_frames', '-of', 'json', source['file']], 'input-probe', True)
             videos = [s for s in probe.get('streams', []) if s['codec_type'] == 'video' and not s.get('disposition', {}).get('attached_pic')]
             if len(videos) != 1:
                 raise ValueError('Exactly one non-attached video stream required')
@@ -203,7 +231,7 @@ def main(argv=None):
             output_duration = Fraction(length, 1) / fps
             decoded = output / 'decoded-original';decoded.mkdir()
             pattern = decoded / 'frame-%06d.png'
-            command([tools[0]['file'], '-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-n', '-i', source['file'],
+            command([tools[0]['file'], '-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-n', *media_flags, '-i', source['file'],
                      '-map', '0:' + str(stream['index']), '-an', '-sn', '-dn', '-fps_mode', 'passthrough', '-pix_fmt', 'rgba',
                      '-threads', '1', '-start_number', '0', str(pattern)], 'decode-original')
             originals = sorted(decoded.glob('frame-*.png'))
@@ -286,6 +314,10 @@ def main(argv=None):
                 if guards[row['file'].casefold()].sha256() != row['expected_sha256']:
                     raise ValueError('Guarded source/tool SHA changed')
             generated = [*report['files'], *([report['audio']['file']] if 'file' in report['audio'] else [])]
+            if linux:
+                # video.run needs the precise PNG dependencies, not original
+                # movie, conversion tool descriptors or derivative provenance.
+                report['timeline_resources'] = generated
             report['resources'] = list({r['file'].casefold(): r for r in [source, *tools, *generated]}.values())
             report.update(status='passed', seconds=time.monotonic()-started,
                           qualification='Complete source and PNG/PCM decode; frame identity/integration checked by caller')

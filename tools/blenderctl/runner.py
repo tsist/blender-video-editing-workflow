@@ -209,9 +209,11 @@ def _execute_worker(job, parent_checkpoint=None):
                 from functools import partial
                 from linux_file_guard import LinuxFileGuard, LinuxGuardMonitor
                 params = request['params']
-                if (params.get('resources') or limits or os.environ.get('OCIO')
+                if (limits or os.environ.get('OCIO')
                         or any(k in params for k in ('output', 'media_probe', 'resume'))):
-                    raise Failure('UNSUPPORTED', 'Linux video supports trusted self-contained native edits and inspection, without external media, output, resume, OCIO overrides or budgets')
+                    raise Failure('UNSUPPORTED', 'Linux video supports native COLOR and declared PNG IMAGE edits without output, media_probe, resume, OCIO overrides or budgets')
+                from video_workflow_contract import require_linux_png_descriptors
+                require_linux_png_descriptors(params['resources'])
                 monitor = input_guards.enter_context(LinuxGuardMonitor())
                 FileGuard = partial(LinuxFileGuard, monitor=monitor)
                 # Each lease validates its own reads. Sweep all leases periodically

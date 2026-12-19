@@ -40,7 +40,7 @@ Copy `skills/blender-video-editing` (or that folder from the skill ZIP) to your 
 
 ## Templates
 
-See [template library](../templates/video/README.md). Four presets support whitebox boards, AI final cuts, CG presentation and readable subtitles; JSON custom presets and explicit batch compilation (1–16 members) are included. Version 0.1.0 supports SEQUENCE/SDR/hard cuts only. Compile produces ordinary `video.run` requests and receipts; it does not run Blender. Consume only completed receipts with no FAILED marker. A valid compile is not proof of media decoding, source dependency closure or artistic quality. Use an explicit licensed font for every text strip; exported SRT includes titles and shot labels.
+See [template library](../templates/video/README.md). Four presets support whitebox boards, AI final cuts, CG presentation and readable subtitles; JSON custom presets and explicit batch compilation (1–16 members) are included. The template library supports SEQUENCE/SDR/hard cuts only. Compile produces ordinary `video.run` requests and receipts; it does not run Blender. Consume only completed receipts with no FAILED marker. A valid compile is not proof of media decoding, source dependency closure or artistic quality. Use an explicit licensed font for every text strip; exported SRT includes titles and shot labels.
 
 ## Protection and boundaries
 
@@ -50,22 +50,28 @@ Base video workflow supports bounded retiming/freeze/replacement, candidates, or
 
 The compiler refuses output/custom-library locations inside the protected source root. Place project outputs in a sibling or other explicitly selected external directory. For MP4 or media preparation, identify FFmpeg and FFprobe by their executable paths and SHA-256. Some legacy native report fields still show `addon_version: 0.1-dev`. The shipped `blender_manifest.toml` records the addon version.
 
-### Linux: trusted, self-contained native timeline
+### Linux: edit a trusted local movie through a PNG sequence
 
-On Linux, invoke the existing public CLI with `python3 tools/blenderctl/cli.py`
-and explicit `--blender` and `--jobs-dir` before `request`. Use a trusted
-self-contained Blender 5.3 source on a supported local filesystem. The tested
-subset is `video.run` with a native COLOR cut, COLOR-only color updates, and
-`video.inspect`. Source and runtime files stay guarded; each new candidate
-is staged privately, independently reopened, and published without replacing
-an existing file. If the local filesystem or read leases are unsuitable the
-operation fails; this is not a sandbox for untrusted projects.
+Use Blender 5.3.0, the Python CLI from this checkout, and an explicit job directory. No PowerShell is required. The supported Linux path is COLOR and PNG IMAGE create, COLOR color updates, IMAGE duration changes, and cold inspection. Use trusted source projects, private working copies and a local filesystem with read leases and inotify. Blender is not an isolation sandbox for untrusted projects.
 
-External media, output/render, OCIO overrides, resume, and resource budgets
-are not supported by this path. Ripple, OTIO, interactive GUI, media decoding
-and playback are not qualified by this native-file test. The Linux guard was
-ported from tsist/blenderctl commit `e2d230337a60c5b0d6a2fd3f0ccb41591201c468`;
-other command families and the Windows path are unchanged.
+1. Copy trusted, installed Linux `ffmpeg` and `ffprobe` executables to a private directory on the same supported filesystem. Leave the system installation untouched. Their usual compatible dynamic libraries must already be present. Bind each tool to its absolute path and SHA-256 in an individual descriptor JSON with `file` and `expected_sha256`. Do the same for the input movie.
+2. Prepare `media.json` with `clip_id`, the movie `source` descriptor, `fps` as a rational pair (for example `[24,1]`), `color_policy: "SDR_SRGB_ASSERT"` and `audio: "NONE"`. Only local MP4/MOV and silent image-sequence preparation are qualified. Specify a new output directory:
+   ```sh
+   python3 -B skills/blender-video-editing/scripts/prepare_media.py \
+     --source-manifest /absolute/media.json --ffmpeg /absolute/ffmpeg.json \
+     --ffprobe /absolute/ffprobe.json --output-dir /private/new-conform
+   ```
+3. Only consume a passed `media-manifest.json`. Use its `clip_templates` IMAGE entry in the `video.run` create manifest and its `timeline_resources` as the request resources. Keep those PNGs at their declared paths. Do not use the conversion provenance (`resources` in the media manifest) as VSE dependencies. For an existing IMAGE candidate, pass the same resources to a patch or `video.inspect`. To trim, use `{"op":"update","id":"shot","changes":{"duration":7}}`, substituting your clip ID and frame count.
+   ```sh
+   python3 -B tools/blenderctl/cli.py --blender /absolute/blender \
+     --jobs-dir /private/jobs request /absolute/request.json
+   ```
 
-Run the regression from the checkout:
-`python3 tests/linux_video_color.py --blender /absolute/path/to/blender --output /new/private/proof`.
+The host rejects undeclared, changed, non-PNG or unused media; holds the source and resource leases; and publishes only after independent candidate readback. Missing leases fail closed. Native MOVIE/audio, production batch, render/export, resume, OCIO overrides, budgets, ripple, OTIO, and interactive use remain outside this Linux CLI route.
+
+Replay the real synthetic H.264 movie / 12 PNGs / 10-to-7 frame trim on Linux:
+```sh
+python3 -B tests/linux_video_image.py --blender /absolute/blender \
+  --ffmpeg /absolute/ffmpeg --ffprobe /absolute/ffprobe --output /new/private/png-proof
+python3 -B tests/linux_video_color.py --blender /absolute/blender --output /new/private/color-proof
+```

@@ -125,8 +125,10 @@ New-Item -ItemType Directory -Path $jobs -Force | Out-Null
   ```
 - **保留恢复依赖**：准备继续恢复某条作业链时，保留原报告引用的上游候选、资源文件和旧输出缓存；确定彻底放弃该链路后再清理大缓存。
 
-## Linux 原生 COLOR 保存与检查
+## Linux 原生 COLOR / PNG IMAGE 的保存与检查
 
-在支持本地文件守护的文件系统上，以绝对路径调用 `python3 tools/blenderctl/cli.py --blender /absolute/blender --jobs-dir /private/jobs request /absolute/request.json`。仅用可信的自包含源和空资源列表；create 使用 COLOR 条带，patch 仅修改已存在 COLOR 条带的颜色。先核宿主返回、源 SHA 和独立重开，再消费新候选；使用 video.inspect 复读条带。
+用本仓源码的 `python3 tools/blenderctl/cli.py --blender /absolute/blender --jobs-dir /private/jobs request /absolute/request.json`。使用可信源和可加读租约的本地文件系统。纯 COLOR 源保持空资源列表；混合镜头的资源列表写全 PNG 成员和 SHA。可修改 COLOR 颜色或 IMAGE 时长，保存后独立重开。保留候选依赖的 PNG 路径。
 
-该流程未开放媒体、输出、resume、OCIO 覆盖、资源预算或当前 GUI 会话，不将 COLOR 检查外推为导出、混音、ripple、OTIO 或 `finish` 的 Linux 验证。
+真实视频先经过本技能的 `scripts/prepare_media.py`，Linux 路径支持可信本地 MP4/MOV→PNG、`audio: "NONE"`。FFmpeg/FFprobe 使用独立 JSON 文件，绑定可信本地二进制的绝对路径和 SHA。系统工具位于不支持文件租约的文件系统时，先复制到受保护的私有本地工作目录，保留系统源。只消费 `status: "passed"` 的 `media-manifest.json`：将 `clip_templates` 的 IMAGE 条目用于创建，把 `timeline_resources` 填入请求的资源列表。以 `video.inspect` 和候选 SHA 验收裁切帧数与媒体引用。
+
+Linux CLI 这一条路目前不执行原生 MOVIE/SOUND、渲染导出、混音、整批生产作业、ripple、OTIO、resume 或 `finish`。
