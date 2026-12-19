@@ -18,3 +18,7 @@ Earlier local validation included 35 compiler tests, seven small public template
 No 4K/HDR stress test, HDR display review, arbitrary foreign VSE, advanced audio, complex acting or long-form production qualification is claimed. Do not treat registration, static checks or a generated technical clip as artistic acceptance.
 
 Publication revision r1 resolves Windows 8.3 TEMP aliases in the pure test fixture before comparing resource descriptors. The compiler already normalizes these paths; no production behavior or native qualification changed.
+
+## Linux native PNG sequence replay
+
+Official Linux Blender 5.3.0 (`02f0899d78e3`) and FFmpeg/FFprobe `7.1.6` passed `tests/linux_video_image.py` with a real generated H.264 MP4: 12 independently distinguishable 64×48 frames at 24 fps, verified decode and frame mapping, native IMAGE creation, a 10→7 frame duration edit, independent candidate reopen, and a separate cold inspection. The locked COLOR strip, source project digest, original movie and PNG digests stayed unchanged. Missing declarations, wrong digests, a non-PNG file and an unsupported external movie were rejected; the conform helper rejected a wrong digest and a playlist posing as an MP4. The separate Linux COLOR regression preserves the earlier creation and color edit path. No Linux rendering, GUI, native MOVIE/SOUND or Windows runtime result is inferred from this replay.

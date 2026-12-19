@@ -1,6 +1,6 @@
 {
   "schema_version": "video-template-catalog/1.0",
-  "library_version": "0.1.0",
+  "library_version": "0.1.1",
   "templates": [
     {
       "id": "whitebox-board",

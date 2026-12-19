@@ -16,7 +16,7 @@ from video_workflow_contract import (_call, input_documents, normalize_params,
                                      normalize_inspect_params, normalize_ripple_params,
                                      normalize_otio_export_params, normalize_otio_import_params,
                                      signature)
-from video_verifier import mismatch, require_linux_self_contained, runtime_identity
+from video_verifier import mismatch, require_linux_resources, runtime_identity
 from video_editing_workflow_addon import core, contract
 
 
@@ -73,7 +73,8 @@ def _reopen(candidate, params, report, job, progress, scene=None, workflow_id=No
     config = {'candidate': candidate, 'implementation_sha256': params['implementation_sha256'],
               'runtime': report['runtime'], 'scene': scene, 'workflow_id': workflow_id,
               'saved_expectation': report['saved_expectation'],
-              'resources': input_documents(params), 'output': str(output)}
+              'resources': input_documents(params), 'linux_media_resources': params['resources'],
+              'output': str(output)}
     atomic_json(request, config)
     command = [bpy.app.binary_path, '--background', '--factory-startup', '--disable-autoexec',
                '--offline-mode', '--python-exit-code', '23', '--python',
@@ -135,19 +136,46 @@ def _output_files(value):
     return result
 
 
-def _require_linux_color_cut(manifest):
-    # Only qualify the native COLOR paths exercised by the Linux smoke test.
+def _require_linux_cut(manifest, resources):
+    # Only admit the native COLOR and straight PNG IMAGE paths qualified here.
     if manifest['action'] == 'create':
-        if any(clip['kind'] != 'COLOR' for clip in manifest['clips']):
-            raise Failure('UNSUPPORTED', 'Linux native saves support COLOR clips only')
+        declared = {row['file']: row['expected_sha256'] for row in resources}
+        used = set()
+        for clip in manifest['clips']:
+            if clip['kind'] == 'COLOR':
+                continue
+            if clip['kind'] != 'IMAGE':
+                raise Failure('UNSUPPORTED', 'Linux saves support COLOR and PNG IMAGE clips')
+            source = clip['source']
+            if source['speed'] != 1 or source['freeze'] or clip.get('alternatives'):
+                raise Failure('UNSUPPORTED', 'Linux PNG IMAGE must use straight source timing without alternatives')
+            for row in source['files']:
+                path = str(Path(row['file']).resolve())
+                if row['expected_sha256'] != declared.get(path):
+                    raise Failure('CONFLICT', 'IMAGE input needs a matching declared PNG: ' + path)
+                with Path(path).open('rb') as stream:
+                    if stream.read(8) != b'\x89PNG\r\n\x1a\n':
+                        raise Failure('VALIDATION_FAILED', 'Linux IMAGE input is not a PNG: ' + path)
+                used.add(path)
+        if used != set(declared):
+            raise Failure('CONFLICT', 'Linux create must declare exactly the PNG IMAGE files')
         return
-    for edit in manifest['edits']:
-        if edit['op'] != 'update' or set(edit['changes']) != {'color'}:
-            raise Failure('UNSUPPORTED', 'Linux native patches support COLOR changes only')
     scene = bpy.data.scenes.get(manifest['scene'])
     editor = scene.sequence_editor if scene else None
-    if editor and any(strip.type != 'COLOR' for strip in editor.strips_all):
-        raise Failure('UNSUPPORTED', 'Linux native patches require a COLOR timeline')
+    strips = list(editor.strips_all) if editor else []
+    if any(strip.type not in {'COLOR', 'IMAGE'} for strip in strips):
+        raise Failure('UNSUPPORTED', 'Linux native patches require a COLOR or PNG IMAGE timeline')
+    if resources and 'timeline' in manifest:
+        raise Failure('UNSUPPORTED', 'Linux IMAGE patches must not change the timeline')
+    kinds = {strip.get('_vwe_clip_id'): strip.type for strip in strips
+             if strip.get('_vwe_workflow') == manifest['workflow_id']}
+    for edit in manifest['edits']:
+        if edit['op'] != 'update':
+            raise Failure('UNSUPPORTED', 'Linux patches support COLOR color or PNG IMAGE duration updates')
+        fields = set(edit['changes'])
+        if fields == {'COLOR': {'color'}, 'IMAGE': {'duration'}}.get(kinds.get(edit['id'])):
+            continue
+        raise Failure('UNSUPPORTED', 'Linux patches support COLOR color or PNG IMAGE duration updates')
 
 
 def _linux_stage_new(destination, staging):
@@ -173,8 +201,8 @@ def run(params, job, *, cancel_parent=None):
     params = normalize_params(params)
     job = Path(job)
     linux = sys.platform == 'linux'
-    if linux and (params['resources'] or any(k in params for k in ('output', 'media_probe', 'resume'))):
-        raise Failure('UNSUPPORTED', 'Linux video.run requires a self-contained native save')
+    if linux and any(k in params for k in ('output', 'media_probe', 'resume')):
+        raise Failure('UNSUPPORTED', 'Linux video.run does not support output, movie probes or resume')
     started = time.monotonic()
     report = {'video_report_version': '1.0', 'addon_version': '1.0.0', 'status': 'running',
               'source': {'file': params['file'], 'sha256': params['expected_sha256']},
@@ -205,14 +233,11 @@ def run(params, job, *, cancel_parent=None):
         bpy.ops.wm.open_mainfile(filepath=params['file'], load_ui=False, use_scripts=False)
         if tuple(bpy.data.version[:2]) != tuple(bpy.app.version[:2]):
             raise Failure('UNSUPPORTED', 'Video requires matching Blender major/minor')
-        if linux:
-            require_linux_self_contained(bpy)
-        report['source_resource_paths'] = _resource_closure(params)
-        if linux and report['source_resource_paths']:
-            raise Failure('UNSUPPORTED', 'Linux video.run requires a self-contained project')
         manifest = params['manifest']
         if linux:
-            _require_linux_color_cut(manifest)
+            require_linux_resources(bpy, params['resources'], exact=manifest['action'] == 'patch')
+            _require_linux_cut(manifest, params['resources'])
+        report['source_resource_paths'] = _resource_closure(params)
         if params.get('resume'):
             old = read_json(params['resume']['file'])
             if old.get('signature') != report['signature'] or old.get('runtime') != report['runtime'] or old.get('implementation_sha256') != params['implementation_sha256']:
@@ -249,9 +274,7 @@ def run(params, job, *, cancel_parent=None):
             progress('save_checkpoint')
             destination = job / 'video-candidate.blend'
             if linux:
-                if report['saved_expectation']['resource_paths']:
-                    raise Failure('UNSUPPORTED', 'Linux video.run cannot save external dependencies')
-                require_linux_self_contained(bpy)
+                require_linux_resources(bpy, params['resources'], exact=True)
                 # Stage at the final path's depth, so Blender remaps saved
                 # relative paths against the same directory used on publish.
                 staging = job / ('.vse-stage-' + uuid.uuid4().hex + '.blend')
@@ -611,10 +634,8 @@ def inspect(params, job):
     _check_inputs(params)
     bpy.ops.wm.open_mainfile(filepath=params['file'], load_ui=False, use_scripts=False)
     if sys.platform == 'linux':
-        require_linux_self_contained(bpy)
+        require_linux_resources(bpy, params['resources'], exact=True)
     paths = _resource_closure(params)
-    if sys.platform == 'linux' and paths:
-        raise Failure('UNSUPPORTED', 'Linux video inspection requires a self-contained project')
     inspection = _json(_call(core.inspect, params['scene'], params.get('workflow_id')))
     report = {'video_report_version': '1.0', 'addon_version': '1.0.0', 'status': 'passed',
               'source': {'file': params['file'], 'sha256': params['expected_sha256']},

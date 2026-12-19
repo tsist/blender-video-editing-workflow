@@ -34,3 +34,9 @@ jobs:
           name: release-candidates
           path: dist/*
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        with:
+          name: linux-video-distribution
+          path: dist/*
+          if-no-files-found: error

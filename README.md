@@ -43,3 +43,5 @@ python -B scripts/build_release.py
 ```
 
 Blender, FFmpeg, fonts and footage are available separately under their licenses. Native tests are opt-in and run in a separate process. The generic upstream CLI is maintained at [tsist/blenderctl](https://github.com/tsist/blenderctl).
+
+Linux Blender 5.3.0: [guarded COLOR and PNG IMAGE editing](docs/VIDEO-EDITING.md#linux-edit-a-trusted-local-movie-through-a-png-sequence), including local MP4/MOV-to-PNG preparation and fresh-process clip readback.

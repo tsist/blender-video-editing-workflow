@@ -1,5 +1,9 @@
 # Changelog
 
+## Linux PNG image-sequence cuts (source package 0.2.2)
+
+- Add guarded MP4/MOV-to-PNG preparation and native Linux PNG IMAGE creation, duration edits and independent readback. Existing COLOR, Windows and production batch contracts are unchanged.
+
 ## Linux native COLOR cut (source package 0.2.1)
 
 - Add guarded Linux COLOR cut creation, color patching, and cold inspection for trusted self-contained projects. The Windows transaction backend is unchanged.

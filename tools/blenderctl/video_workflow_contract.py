@@ -121,6 +121,12 @@ def signature(params):
     return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
 
 
+def require_linux_png_descriptors(rows):
+    for row in rows:
+        if Path(row['file']).suffix.lower() != '.png':
+            raise Failure('UNSUPPORTED', 'Linux video only permits PNG resource files')
+
+
 def _read_descriptor(desc):
     from filesystem import FileGuard
     with FileGuard(desc['file']) as guard:
